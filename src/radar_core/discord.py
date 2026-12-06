@@ -92,6 +92,25 @@ def _trim_text(data: dict[str, object], key: str, limit: int, budget: int) -> in
     return budget - _length(cast(str, data[key]))
 
 
+def _normalize_fields(result: dict[str, object], budget: int) -> int:
+    """fields の各要素へ上限を適用し、残りの文字数予算を返す。"""
+    original = result["fields"]
+    if not isinstance(original, list):
+        raise ValueError("fieldsはリストで指定してください")
+    fields: list[dict[str, object]] = []
+    for value in original[:25]:
+        entry = _mapping(value)
+        # nameとvalueの両方が必要なので、残量が足りないものは除外する。
+        if budget < 2:
+            break
+        budget = _trim_text(entry, "name", 256, budget - 1) + 1
+        budget = _trim_text(entry, "value", 1024, budget)
+        if "name" in entry and "value" in entry:
+            fields.append(entry)
+    result["fields"] = fields
+    return budget
+
+
 def normalize_embed(embed: Mapping[str, object]) -> dict[str, object]:
     """各フィールドとembed全体の6000文字上限を適用する。入力は変更しない。"""
     result = dict(embed)
@@ -107,20 +126,7 @@ def normalize_embed(embed: Mapping[str, object]) -> dict[str, object]:
             else:
                 result.pop(key)
     if "fields" in result:
-        original = result["fields"]
-        if not isinstance(original, list):
-            raise ValueError("fieldsはリストで指定してください")
-        fields: list[dict[str, object]] = []
-        for value in original[:25]:
-            entry = _mapping(value)
-            # nameとvalueの両方が必要なので、残量が足りないものは除外する。
-            if budget < 2:
-                break
-            budget = _trim_text(entry, "name", 256, budget - 1) + 1
-            budget = _trim_text(entry, "value", 1024, budget)
-            if "name" in entry and "value" in entry:
-                fields.append(entry)
-        result["fields"] = fields
+        budget = _normalize_fields(result, budget)
     if not any(
         result.get(key)
         for key in ("title", "description", "fields", "image", "thumbnail", "author", "footer")
